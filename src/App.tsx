@@ -29,6 +29,8 @@ export default function App() {
   const [boot, setBoot] = useState<Boot>("starting");
   const [bootFailure, setBootFailure] = useState<{ kind: ErrorKind; code: string } | null>(null);
   const [tab, setTab] = useState<Tab>("today");
+  // Bumped when Today is tapped while already on Today: back to its thread list.
+  const [todayHome, setTodayHome] = useState(0);
   const [openTopicId, setOpenTopicId] = useState<string | null>(null);
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [autoCreateTopic, setAutoCreateTopic] = useState(false);
@@ -203,6 +205,7 @@ export default function App() {
   function changeTab(next: Tab) {
     // Tapping a tab always returns to that tab's root view.
     setOpenTopicId(null);
+    if (next === "today" && tab === "today") setTodayHome((n) => n + 1);
     setTab(next);
   }
 
@@ -210,6 +213,7 @@ export default function App() {
     <>
       {tab === "today" && (
         <Today
+          homeSignal={todayHome}
           onStartFirstThread={() => {
             setAutoCreateTopic(true);
             setTab("topics");
