@@ -16,7 +16,6 @@ import { loadTodayCache, saveTodayCache } from "../lib/cache";
 import { errorCopy, logError, type ErrorKind } from "../lib/errors";
 import { formatLongDate, todayLocal } from "../lib/dates";
 import type { DailyEntry, Note, Topic } from "../lib/types";
-import TopicSwitcher from "../components/TopicSwitcher";
 import EntryCard from "../components/EntryCard";
 import NoteComposer from "../components/NoteComposer";
 
@@ -26,9 +25,11 @@ interface Props {
   /** Routes to the Threads tab with the New thread sheet already open.
    *  Optional so Today stays renderable anywhere (tests, replay). */
   onStartFirstThread?: () => void;
+  /** Changes when the Today tab is tapped again: return to the thread list. */
+  homeSignal?: number;
 }
 
-export default function Today({ onStartFirstThread }: Props) {
+export default function Today({ onStartFirstThread, homeSignal }: Props) {
   const date = todayLocal();
   const [state, setState] = useState<LoadState>("loading");
   const [failure, setFailure] = useState<{ kind: ErrorKind; code: string } | null>(null);
@@ -37,7 +38,10 @@ export default function Today({ onStartFirstThread }: Props) {
   const [entries, setEntries] = useState<DailyEntry[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  // With several threads Today is a list; this is true once one is opened.
+  const [opened, setOpened] = useState(false);
   const [generating, setGenerating] = useState(false);
+  useEffect(() => setOpened(false), [homeSignal]);
   const [genError, setGenError] = useState("");
   const [concluding, setConcluding] = useState<Topic | null>(null);
   // Book threads: the thread's passages oldest first, fetched on the first
@@ -230,6 +234,8 @@ export default function Today({ onStartFirstThread }: Props) {
     );
   }
 
+  const listMode = topics.length > 1 && !opened;
+
   return (
     <div className="mx-auto min-h-screen max-w-lg px-6 pb-28 pt-6">
       <header className="mb-6">
@@ -243,7 +249,37 @@ export default function Today({ onStartFirstThread }: Props) {
         </p>
       )}
 
-      <TopicSwitcher topics={topics} selectedId={selectedTopicId} onSelect={setSelectedTopicId} />
+      {listMode && (
+        <div className="space-y-3">
+          {topics.map((t) => {
+            const e = entries.find((x) => x.topic_id === t.id);
+            return (
+              <button
+                key={t.id}
+                onClick={() => {
+                  setSelectedTopicId(t.id);
+                  setOpened(true);
+                }}
+                className="pressable block min-h-[44px] w-full rounded-2xl border border-hairline bg-surface p-4 text-left"
+              >
+                <p className="font-display text-2xl font-medium text-moss">{t.title}</p>
+                {e ? (
+                  <>
+                    {e.verse_text && (
+                      <p className="mt-2 line-clamp-3 font-display text-lg leading-snug">
+                        &ldquo;{e.verse_text.trim()}&rdquo;
+                      </p>
+                    )}
+                    <p className="mt-2 text-sm text-muted">{e.verse_ref} ›</p>
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-muted">Today&rsquo;s entry is on its way ›</p>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* An empty Today is the end of the road for anyone who skipped
           onboarding. It used to say "head to the Threads tab" and offer
@@ -266,20 +302,21 @@ export default function Today({ onStartFirstThread }: Props) {
         </div>
       )}
 
-      {selectedTopic && entry && (
+      {!listMode && topics.length > 1 && (
+        <button
+            onClick={() => setOpened(false)}
+            className="pressable -ml-2 mb-3 flex min-h-[44px] items-center px-2 text-sm font-semibold text-moss"
+          >
+            ‹ All threads
+          </button>
+      )}
+
+      {!listMode && selectedTopic && entry && (
         <>
-          {/* The thread label, but ONLY when TopicSwitcher has nothing to show.
-              The switcher returns null at topics.length <= 1, so without this
-              a single-thread reader would have no thread name on Today at all
-              — 19 of 28 live users as at 16 Sep 2026. Above one thread the
-              pill row already names the thread and marks focus with a dot, and
-              repeating it here read as a duplicated title. Keep this condition
-              in lockstep with the guard in TopicSwitcher.tsx. */}
-          {topics.length <= 1 && (
-            <p className="mb-4 text-sm text-muted">
-              <span className="font-semibold text-ink">{selectedTopic.title}</span>
-            </p>
-          )}
+          {/* One thread: just its name. Several: a way back to the list. */}
+          <p className="mb-4 text-sm text-muted">
+            <span className="font-semibold text-ink">{selectedTopic.title}</span>
+          </p>
           <EntryCard
             entry={shown!}
             nav={shown!.book_section && !offline ? {
@@ -316,12 +353,13 @@ export default function Today({ onStartFirstThread }: Props) {
           onConcluded={() => {
             setConcluding(null);
             setSelectedTopicId(null);
+            setOpened(false);
             void load();
           }}
         />
       )}
 
-      {selectedTopic && !entry && (
+      {!listMode && selectedTopic && !entry && (
         <div className="animate-rise rounded-2xl border border-hairline bg-surface p-6">
           <p className="font-display text-2xl">
             {genError ? "Still coming" : "No entry yet for this thread"}
